@@ -6,6 +6,7 @@ export interface StudyPlansUser {
   readonly displayName: string | null;
   readonly applicationRoles: readonly string[];
   readonly scopes: readonly string[];
+  readonly mustChangePassword: boolean;
 }
 
 const authBaseUrl = '/api/v1/auth';
@@ -31,6 +32,38 @@ export class StudyPlansAuthService {
     this.csrfToken = session.csrfToken;
     this.user.set(session.user);
     return null;
+  }
+
+  async changePassword(password: string): Promise<void> {
+    const response = await fetch(`${authBaseUrl}/password`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', ...this.csrfHeaders() },
+      body: JSON.stringify({ password }),
+    });
+    if (!response.ok) throw new Error(await errorMessage(response));
+    const current = this.user();
+    if (current) this.user.set({ ...current, mustChangePassword: false });
+  }
+
+  async requestPasswordRecovery(email: string): Promise<void> {
+    const response = await fetch(`${authBaseUrl}/password-recovery`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    if (!response.ok) throw new Error(await errorMessage(response));
+  }
+
+  async confirmPasswordRecovery(email: string, code: string, password: string): Promise<void> {
+    const response = await fetch(`${authBaseUrl}/password-recovery/confirm`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, code, password }),
+    });
+    if (!response.ok) throw new Error(await errorMessage(response));
   }
 
   async beginEnrollment(enrollmentToken: string): Promise<{ secret: string; qrSvg: string }> {
@@ -133,6 +166,7 @@ const toSession = (value: unknown): { readonly csrfToken: string; readonly user:
       displayName,
       applicationRoles: stringList(candidate['applicationRoles']),
       scopes: stringList(candidate['scopes']),
+      mustChangePassword: candidate['mustChangePassword'] === true,
     },
   };
 };

@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormField, FormRoot, form, minLength, required } from '@angular/forms/signals';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { StudyPlansAuthService } from '../../core/auth/study-plans-auth.service';
 import { RecaptchaService } from '../../core/security/recaptcha.service';
@@ -11,7 +11,7 @@ import { UiFieldComponent } from '../../shared/ui/field/ui-field.component';
 
 @Component({
   selector: 'app-login',
-  imports: [FormField, FormRoot, AuthLayoutComponent, UiAlertComponent, UiButtonComponent, UiFieldComponent],
+  imports: [FormField, FormRoot, RouterLink, AuthLayoutComponent, UiAlertComponent, UiButtonComponent, UiFieldComponent],
   templateUrl: './login.page.html',
 })
 export class LoginPage {
@@ -30,7 +30,11 @@ export class LoginPage {
   readonly enrollment = signal<{ token: string; secret: string; qr: string } | null>(null);
   readonly enrollCode = signal('');
   readonly submitting = signal(false);
-  readonly notice = signal<{ readonly text: string; readonly tone: AlertTone } | null>(googleNotice(this.route.snapshot.queryParamMap.get('google')));
+  readonly notice = signal<{ readonly text: string; readonly tone: AlertTone } | null>(
+    this.route.snapshot.queryParamMap.get('password') === 'changed'
+      ? { text: 'Contraseña actualizada. Ingresa de nuevo con la nueva contraseña y el código de autenticación.', tone: 'success' }
+      : googleNotice(this.route.snapshot.queryParamMap.get('google')),
+  );
 
   async submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
@@ -45,7 +49,7 @@ export class LoginPage {
         this.enrollment.set({ token, secret: setup.secret, qr: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(setup.qrSvg)}` });
         return;
       }
-      await this.router.navigateByUrl('/');
+      await this.router.navigateByUrl(this.auth.user()?.mustChangePassword ? '/cambiar-contrasena' : '/');
     } catch (error) {
       const text = error instanceof Error ? error.message : 'No pudimos iniciar sesión.';
       if (text.toLowerCase().includes('código')) this.needsCode.set(true);
@@ -61,7 +65,7 @@ export class LoginPage {
     this.notice.set(null);
     try {
       await this.auth.finishEnrollment(current.token, this.enrollCode().trim());
-      await this.router.navigateByUrl('/');
+      await this.router.navigateByUrl(this.auth.user()?.mustChangePassword ? '/cambiar-contrasena' : '/');
     } catch (error) {
       this.notice.set({ text: error instanceof Error ? error.message : 'No se pudo activar la autenticación.', tone: 'error' });
     } finally { this.submitting.set(false); }
